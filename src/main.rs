@@ -4,6 +4,7 @@ mod notifier;
 mod users_client;
 
 use std::env;
+use axum::{routing::get, Router};
 
 #[tokio::main]
 async fn main() {
@@ -22,6 +23,15 @@ async fn main() {
         env::var("KAFKA_TOPIC").unwrap_or_else(|_| "shipping.order.shipped".to_string());
 
     tracing::info!("Starting notifications service");
+
+    tokio::spawn(async {
+        let app = Router::new().route("/health", get(|| async {
+            axum::Json(serde_json::json!({"status": "healthy"}))
+        }));
+        let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await.unwrap();
+        tracing::info!("Health server listening on :8080");
+        axum::serve(listener, app).await.unwrap();
+    });
 
     kafka::run(kafka::KafkaConfig {
         bootstrap_servers,
